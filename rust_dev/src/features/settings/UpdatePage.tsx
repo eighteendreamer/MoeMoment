@@ -9,7 +9,7 @@ import { Switch } from '@/components/arc/switch/switch'
 import { useNav } from '@/app/navigation'
 import { api } from '@/lib/api'
 import { formatBytes, formatDateTime } from '@/lib/format'
-import type { AppSettings, DownloadResult, UpdateInfo } from '@/lib/types'
+import type { AppInfo, AppSettings, DownloadResult, UpdateInfo } from '@/lib/types'
 
 /** 从 SHA256SUMS 文本里找出与文件名对应的哈希；找不到时退回唯一一条 64 位十六进制。 */
 function findChecksum(text: string, fileName: string): string | null {
@@ -29,6 +29,7 @@ function findChecksum(text: string, fileName: string): string | null {
 
 export function UpdatePage() {
   const { refresh } = useNav()
+  const [appInfo, setAppInfo] = useState<AppInfo | null>(null)
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [info, setInfo] = useState<UpdateInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -38,9 +39,11 @@ export function UpdatePage() {
   const [result, setResult] = useState<DownloadResult | null>(null)
 
   useEffect(() => {
-    api
-      .getAppSettings()
-      .then(setSettings)
+    Promise.all([api.appInfo(), api.getAppSettings()])
+      .then(([nextAppInfo, nextSettings]) => {
+        setAppInfo(nextAppInfo)
+        setSettings(nextSettings)
+      })
       .catch((err: Error) => setError(err.message))
   }, [])
 
@@ -90,6 +93,16 @@ export function UpdatePage() {
     }
   }
 
+  const setMirrorMode = async (value: string) => {
+    try {
+      const updated = await api.setAppSetting('github_mirror_mode', value)
+      setSettings(updated)
+      refresh()
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
+
   const download = async () => {
     if (!info?.asset) return
     setDownloading(true)
@@ -126,7 +139,7 @@ export function UpdatePage() {
       : null
 
   return (
-    <Page title="自动更新">
+    <Page title="版本与更新">
       {error ? (
         <div className="error-box" style={{ marginBottom: 12 }}>
           {error}
@@ -136,9 +149,11 @@ export function UpdatePage() {
       <div className="card card-pad" style={{ marginBottom: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
-            <div style={{ fontSize: 12.5, color: 'var(--mm-ink-3)' }}>当前版本</div>
+            <div style={{ fontSize: 12.5, color: 'var(--mm-ink-3)' }}>
+              当前版本{appInfo ? ` · ${appInfo.platform}` : ''}
+            </div>
             <div style={{ fontSize: 22, fontWeight: 700, marginTop: 2 }}>
-              v{info?.currentVersion ?? '—'}
+              v{info?.currentVersion ?? appInfo?.version ?? '—'}
             </div>
           </div>
           <Button variant="secondary" loading={checking} onClick={check}>
@@ -200,6 +215,22 @@ export function UpdatePage() {
                 { value: 'beta', label: '预览版' },
               ]}
             />
+          </div>
+          <div className="card-pad" style={{ paddingTop: 12 }}>
+            <SegmentedControl
+              label="GitHub 镜像加速"
+              fullWidth
+              value={settings?.githubMirrorMode ?? 'auto'}
+              onValueChange={setMirrorMode}
+              options={[
+                { value: 'official', label: '官方源' },
+                { value: 'mirror', label: '镜像源' },
+                { value: 'auto', label: '自动' },
+              ]}
+            />
+            <p className="muted" style={{ margin: '8px 0 0', lineHeight: 1.55 }}>
+              只影响更新包下载地址，不改变版本校验逻辑；未配置镜像时仅使用官方源。
+            </p>
           </div>
         </div>
       </div>

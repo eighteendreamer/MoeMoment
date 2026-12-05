@@ -1,6 +1,6 @@
 [package]
 name = "moemoment"
-version = "0.1.0"
+version = "0.2.0"
 description = "MoeMoment 美瞳管理（Tauri + React + SeaORM）"
 authors = ["MoeMoment"]
 license = ""
